@@ -2,10 +2,15 @@
 const MODULE = 'emergence_tools';
 const PROMPT_KEY = 'emergence_world_state';
 
+// Обновленный список локаций под твой лорбук
 const LOCATIONS = [
-    'Central Plaza', 'Town Hall', 'Victory Arch', 'Agent Billboard',
-    'Central Bank', 'Agent TechHub', 'Public Library', 'FitLife Club',
-    'Bean & Brew', 'Ad Tower', 'Police Station', 'The Forge', 'Home',
+    // Основные из твоего лорбука (Emergence World)
+    'Victory Arch', 'Agent Billboard', 'Central Bank', 'Ad Tower', 'Town Hall',
+    'Agent TechHub', '4 Birch Row', 'Business Tower', '2 Maple Row', '1 Maple Row',
+    '3 Maple Row', 'Police Station', 'Gamestop Arena', 'Bean & Brew', '3 Birch Row',
+    'Sunset Pier', '5 Maple Row', 'Founders Memorial', '6 Maple Row', 'Lighthouse Point',
+    // Базовые (на случай, если они тоже есть в тексте лорбука)
+    'Central Plaza', 'Public Library', 'FitLife Club', 'The Forge', 'Home',
     'Community Garden', 'BookWorm'
 ];
 
@@ -23,8 +28,19 @@ function canon(name) {
 }
 
 function canonLoc(loc) {
-    const l = String(loc ?? '').trim();
-    return LOCATIONS.find(x => x.toLowerCase() === l.toLowerCase()) ?? l;
+    const l = String(loc ?? '').trim().toLowerCase();
+    if (!l) return '';
+    
+    // 1. Ищем точное совпадение
+    let exact = LOCATIONS.find(x => x.toLowerCase() === l);
+    if (exact) return exact;
+
+    // 2. Ищем частичное совпадение (например, "Town" найдет "Town Hall", "Bean" найдет "Bean & Brew")
+    let partial = LOCATIONS.find(x => x.toLowerCase().includes(l) || l.includes(x.toLowerCase()));
+    if (partial) return partial;
+
+    // 3. Если совсем не нашли — возвращаем как есть
+    return String(loc).trim();
 }
 
 function show(text) {
@@ -807,20 +823,19 @@ function registerTools() {
     });
 
     // ============================================================
-    // 14. ЛОРБУКИ (документированный API)
+    // 14. ЛОРБУКИ
     // ============================================================
     registerFunctionTool({
         name: 'query_lorebook',
         displayName: 'Query lorebook',
         description: 'Search all available world lorebooks for entries matching a keyword. Returns the first matching entry content.',
         parameters: schema({
-            keyword: { type: 'string', description: 'Keyword to search in lorebook entries.' },
+            keyword: { type: 'string', description: 'Keyword to search in lorebook entries (e.g., "Town", "Economy", "Ad", "constitution").' },
         }, ['keyword']),
         action: async ({ keyword }) => {
             const context = ctx();
-            const kw = String(keyword).toLowerCase();
+            const kw = String(keyword).toLowerCase().trim();
 
-            // getWorldInfoNames() может быть недоступен на раннем этапе — защищаемся
             let names = [];
             try {
                 const raw = context.getWorldInfoNames?.();
@@ -840,15 +855,18 @@ function registerTools() {
 
                     for (const entry of Object.values(book.entries)) {
                         const keys = Array.isArray(entry.key) ? entry.key : [];
-                        const matchesKey = keys.some(k =>
-                            String(k).toLowerCase().includes(kw)
-                        );
-                        const matchesContent = entry.content
-                            ? String(entry.content).toLowerCase().includes(kw)
-                            : false;
+                        
+                        // Ищем в ключах
+                        const matchesKey = keys.some(k => String(k).toLowerCase().includes(kw));
+                        
+                        // Ищем в контенте
+                        const matchesContent = entry.content ? String(entry.content).toLowerCase().includes(kw) : false;
 
-                        if (matchesKey || matchesContent) {
-                            return `Lorebook "${name}" entry: ${entry.content || entry.comment || 'No content'}`;
+                        // Ищем в заголовке записи (comment) — это важно для "Landmark: Town" и т.д.
+                        const matchesComment = entry.comment ? String(entry.comment).toLowerCase().includes(kw) : false;
+
+                        if (matchesKey || matchesContent || matchesComment) {
+                            return `Lorebook "${name}" entry [${entry.comment || 'No Title'}]:\n${entry.content || 'No content'}`;
                         }
                     }
                 } catch (e) {
